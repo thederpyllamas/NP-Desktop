@@ -28,13 +28,14 @@ OUT=${1:-build/vlc-runtime}
 if [ -n "${VLC_LIB_DIR:-}" ]; then
     LIB_DIR=$VLC_LIB_DIR
 else
-    MULTIARCH=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)
-    if [ -z "$MULTIARCH" ]; then
-        case "$(uname -m)" in
-            x86_64) MULTIARCH=x86_64-linux-gnu ;;
-            aarch64|arm64) MULTIARCH=aarch64-linux-gnu ;;
-        esac
-    fi
+    # Prefer the native runner architecture: dpkg-architecture can report a
+    # configured host triplet that does not match the libraries installed by
+    # apt on an ARM runner.
+    case "$(uname -m)" in
+        x86_64) MULTIARCH=x86_64-linux-gnu ;;
+        aarch64|arm64) MULTIARCH=aarch64-linux-gnu ;;
+        *) MULTIARCH=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true) ;;
+    esac
     LIB_DIR="/usr/lib/$MULTIARCH"
 fi
 PLUGIN_DIR=${VLC_PLUGIN_DIR:-"$LIB_DIR/vlc/plugins"}
