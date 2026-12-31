@@ -110,6 +110,7 @@ if [ "${ARCH_PACKAGE_CONTAINER:-1}" = "1" ]; then
         -e NP_DESKTOP_APP_IMAGE=/app-image \
         -e NP_DESKTOP_UID \
         -e NP_DESKTOP_GID \
+        -e NP_DESKTOP_DISABLE_PACMAN_SANDBOX=1 \
         -e SOURCE_DATE_EPOCH \
         -w /pkg \
         "$IMAGE" bash /pkg/build-package.sh; then

@@ -36,9 +36,16 @@ fail() {
     exit 1
 }
 
+# Some hosted Docker runners block Landlock and privilege changes used by pacman's downloader
+# sandbox. Only disable it for container builds; local Arch host builds keep pacman's defaults.
+PACMAN_SANDBOX_ARGS=()
+if [ "${NP_DESKTOP_DISABLE_PACMAN_SANDBOX:-0}" = "1" ]; then
+    PACMAN_SANDBOX_ARGS+=(--disable-sandbox)
+fi
+
 if [ "$(id -u)" -eq 0 ]; then
     echo "build-package: updating pacman and installing the build dependencies"
-    pacman -Syu --noconfirm --needed --disable-download-timeout \
+    pacman -Syu "${PACMAN_SANDBOX_ARGS[@]}" --noconfirm --needed --disable-download-timeout \
         base-devel pacman-contrib namcap desktop-file-utils util-linux shadow
 
     # Match the caller's UID/GID (passed by build-arch-package.sh) so files written through the
@@ -95,7 +102,7 @@ pacman -Qlp "$PACKAGE" > "$DIR/filelist.txt"
 head -n 30 "$DIR/filelist.txt"
 
 echo "build-package: installing the package to verify its contents"
-pacman -U --noconfirm --disable-download-timeout "$PACKAGE"
+pacman -U "${PACMAN_SANDBOX_ARGS[@]}" --noconfirm --disable-download-timeout "$PACKAGE"
 
 desktop-file-validate /usr/share/applications/np-desktop.desktop
 test -x /usr/bin/np-desktop || fail "the launcher is missing"
