@@ -289,13 +289,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-linux-arm64:
-    name: Build Arch Linux ARM64 Package
+    name: Build ARM64 Linux AppImage
     # The app image, its bundled JRE and the libVLC runtime are architecture specific, so the
-    # aarch64 package is built natively on an arm64 runner. GitHub-hosted arm64 runners are
-    # available to public repositories.
+    # AppImage is built natively on GitHub's hosted ARM64 runner.
     runs-on: ubuntu-24.04-arm
-    env:
-      APP_ID: io.github.tauseef666_ctrl.NP_Desktop
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -311,8 +308,7 @@ jobs:
           sparse-checkout: |
             LICENSE
             desktopApp/src/main/resources/app-icon.png
-            packaging/arch
-            packaging/flatpak
+            packaging/appimage
             packaging/linux
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
@@ -327,7 +323,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libvlc5 libvlccore9 vlc-plugin-base patchelf file ffmpeg
+            libvlc5 libvlccore9 vlc-plugin-base patchelf file ffmpeg desktop-file-utils
           # Ubuntu's packaged patchelf can corrupt RELR relocations. Use the verified upstream
           # aarch64 release binary, matching the x86_64 runtime build above.
           curl -fsSL -o /tmp/patchelf.tar.gz \
@@ -338,6 +334,21 @@ jobs:
           tar -xzf /tmp/patchelf.tar.gz -C /tmp/patchelf
           echo "/tmp/patchelf/bin" >> "$GITHUB_PATH"
           /tmp/patchelf/bin/patchelf --version
+
+      - name: Download verified AppImage tools
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/appimage-tools"
+          curl -fsSL -o "$RUNNER_TEMP/appimage-tools/appimagetool-aarch64.AppImage" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-aarch64.AppImage
+          echo "d6a061996de690434996c2a523eafedd0a23780aaf02d69ce364537e71607e94  $RUNNER_TEMP/appimage-tools/appimagetool-aarch64.AppImage" \
+            | sha256sum --check --strict
+          curl -fsSL -o "$RUNNER_TEMP/appimage-tools/runtime-aarch64" \
+            https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-aarch64
+          echo "9a72a744d221576c9347ec074243acc5c3c7568896b12714e0e82e9f0bf47900  $RUNNER_TEMP/appimage-tools/runtime-aarch64" \
+            | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/appimage-tools/appimagetool-aarch64.AppImage" \
+            "$RUNNER_TEMP/appimage-tools/runtime-aarch64"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -368,35 +379,50 @@ jobs:
           echo "Found app image: $app ($(du -sh "$app" | cut -f1))"
           echo "APP_DIR=$app" >> "$GITHUB_OUTPUT"
 
-      - name: Build the Arch Linux ARM64 package
-        id: arch
+      - name: Build the ARM64 AppImage
+        id: appimage
         shell: bash
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           version="${tag#v}"
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          bash .release-packaging-tools/packaging/arch/build-arch-package.sh \
-            "${{ steps.locate.outputs.APP_DIR }}" "$version" build/arch-arm64
-          package=$(find build/arch-arm64 -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)
-          if [ -z "$package" ]; then
-            echo "No Arch package found in build output" >&2
+          bash .release-packaging-tools/packaging/appimage/build-appimage.sh \
+            "${{ steps.locate.outputs.APP_DIR }}" "$version" build/appimage \
+            "$RUNNER_TEMP/appimage-tools/appimagetool-aarch64.AppImage" \
+            "$RUNNER_TEMP/appimage-tools/runtime-aarch64"
+          image=$(find build/appimage -maxdepth 1 -name '*.AppImage' -print -quit)
+          if [ -z "$image" ]; then
+            echo "No ARM64 AppImage found in build output" >&2
             exit 1
           fi
-          echo "Found package: $package ($(du -h "$package" | cut -f1))"
-          echo "ARCH_PACKAGE_PATH=$package" >> "$GITHUB_OUTPUT"
-          echo "ARCH_PACKAGE_NAME=$(basename "$package")" >> "$GITHUB_OUTPUT"
+          echo "Found AppImage: $image ($(du -h "$image" | cut -f1))"
+          echo "APPIMAGE_PATH=$image" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Smoke test the bundled runtime
+      - name: Extract and validate the AppImage payload
+        shell: bash
+        run: |
+          image="${{ steps.appimage.outputs.APPIMAGE_PATH }}"
+          test -x "$image"
+          mkdir -p "$RUNNER_TEMP/appimage-check"
+          cd "$RUNNER_TEMP/appimage-check"
+          "$GITHUB_WORKSPACE/$image" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test -f squashfs-root/np-desktop.desktop
+          test -f squashfs-root/np-desktop.png
+          test -f squashfs-root/usr/share/licenses/np-desktop/LICENSE
+          test -x squashfs-root/usr/lib/np-desktop/bin/NP-Desktop
+          test -f squashfs-root/usr/lib/np-desktop/lib/app/desktopApp.jar
+
+      - name: Smoke test the bundled libVLC runtime
         shell: bash
         run: .release-packaging-tools/packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
 
       - name: Generate SHA-256 checksums
         shell: bash
         run: |
-          package="${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}"
-          sha256sum "$package" | cut -d' ' -f1 > /tmp/hash
-          echo "$(cat /tmp/hash)  $(basename "$package")" > checksums-linux-aarch64-sha256.txt
+          image="${{ steps.appimage.outputs.APPIMAGE_PATH }}"
+          sha256sum "$image" > checksums-linux-aarch64-sha256.txt
           cat checksums-linux-aarch64-sha256.txt
 
       - name: Upload ARM64 artifacts
@@ -404,7 +430,7 @@ jobs:
         with:
           name: desktop-linux-arm64
           path: |
-            ${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}
+            ${{ steps.appimage.outputs.APPIMAGE_PATH }}
             checksums-linux-aarch64-sha256.txt
           retention-days: 7
 
@@ -423,7 +449,7 @@ jobs:
             sleep 6
           done
           gh release upload "$tag" \
-            "${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}" \
+            "${{ steps.appimage.outputs.APPIMAGE_PATH }}" \
             checksums-linux-aarch64-sha256.txt --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

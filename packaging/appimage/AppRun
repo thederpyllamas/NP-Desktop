@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 NewPipe e.V. <https://newpipe-ev.de>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+APPDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "$APPDIR/usr/lib/np-desktop/bin/NP-Desktop" "$@"

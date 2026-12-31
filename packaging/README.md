@@ -1,8 +1,8 @@
 # Desktop Packaging
 
-The release workflows build the Windows MSI and the Linux DEB, portable tarball, Flatpak and Arch
-packages (x86_64 and aarch64). This document describes the local equivalents and the inputs they
-need.
+The release workflows build the Windows MSI and the Linux DEB, portable tarball, Flatpak, x86_64
+Arch package and native ARM64 AppImage. This document describes the local equivalents and the
+inputs they need.
 
 ## Linux: DEB and portable tarball
 
@@ -70,13 +70,11 @@ The release workflow installs the runtime, imports the bundle, checks the export
 metainfo files and the bundled jars, and uninstalls it again. A full playback test still needs a
 display and audio server.
 
-## Linux: Arch package (x86_64 and aarch64)
+## Linux: Arch package (x86_64)
 
-Requirements: a jpackage app image for the target architecture, JDK 21 (only for the playback
-smoke test, which is compiled on the build host), `ffmpeg`, and Docker. `makepkg`, namcap and the
-pacman install test run in `archlinux:latest` on x86_64 and in `menci/archlinuxarm:latest` on
-aarch64. Packages are built natively for the build host: the app image, its JRE and the libVLC
-runtime are architecture specific, so an x86_64 package is never assembled from an aarch64 image.
+Requirements: an x86_64 jpackage app image, JDK 21 (only for the playback smoke test, which is
+compiled on the build host), `ffmpeg`, and Docker. `makepkg`, namcap and the pacman install test
+run in `archlinux:latest`.
 
 ```bash
 bash packaging/arch/build-arch-package.sh \
@@ -113,6 +111,22 @@ Environment for the script:
 Because pacman owns `/usr/lib/np-desktop`, the in-app updater never replaces the installed files;
 upgrades are `pacman -U` of the newer package.
 
+## Linux: ARM64 AppImage
+
+The release workflow builds this natively on an ARM64 runner from the ARM64 jpackage app image.
+It uses the official AppImage tool and type 2 runtime with pinned SHA-256 digests, and puts a
+standard `.desktop` entry and icon inside the AppImage for desktop-menu integration.
+
+```bash
+bash packaging/appimage/build-appimage.sh \
+  desktopApp/build/compose/binaries/main-release/app/NP-Desktop \
+  0.26.0 build/appimage "$APPIMAGETOOL" "$APPIMAGE_RUNTIME"
+```
+
+The result is `build/appimage/np-desktop-0.26.0-aarch64.AppImage`. Users can make it executable
+and launch it directly, or add its saved path to their application menu. Replace the AppImage
+with a newer release to update it.
+
 ### Phone and touch layout
 
 The app image carries the desktop UI, which on a phone-sized portrait display switches itself to
@@ -135,9 +149,9 @@ Chocolatey, sets `VLC_HOME`, and publishes the MSI plus `checksums-windows-sha25
 ## SBOM and checksums
 
 The release workflows generate CycloneDX SBOMs with Syft and SHA-256 checksums for every
-artifact. The Linux checksum file covers the DEB, tarball, Flatpak, Arch package and SBOM; the
-aarch64 checksum file (`checksums-linux-aarch64-sha256.txt`) covers the Arch Linux ARM package;
-the Windows file covers the MSI and SBOM. Verify with:
+artifact. The Linux checksum file covers the DEB, tarball, Flatpak, x86_64 Arch package and SBOM;
+the ARM64 checksum file (`checksums-linux-aarch64-sha256.txt`) covers the AppImage; the Windows
+file covers the MSI and SBOM. Verify with:
 
 ```bash
 sha256sum -c checksums-linux-sha256.txt

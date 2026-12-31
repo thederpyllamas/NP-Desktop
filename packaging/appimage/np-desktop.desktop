@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=NP Desktop
+GenericName=Streaming Client
+Comment=Libre lightweight streaming client
+Exec=AppRun %U
+Icon=np-desktop
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=YouTube;PeerTube;SoundCloud;Bandcamp;video;streaming;
+StartupNotify=true
+StartupWMClass=NP-Desktop
