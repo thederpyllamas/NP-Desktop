@@ -321,7 +321,9 @@ jobs:
 
       - name: Build the portable libVLC runtime
         shell: bash
-        run: packaging/linux/build-vlc-runtime.sh build/vlc-runtime
+        # The workflow checks out the requested release tag, which may predate the
+        # native-architecture detection fix in the helper script.
+        run: VLC_LIB_DIR=/usr/lib/aarch64-linux-gnu packaging/linux/build-vlc-runtime.sh build/vlc-runtime
 
       - name: Build the aarch64 app image with the bundled runtime
         shell: bash
