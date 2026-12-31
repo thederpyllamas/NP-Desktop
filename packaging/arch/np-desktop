@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 NewPipe e.V. <https://newpipe-ev.de>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Launcher installed as /usr/bin/np-desktop by the Arch package. The app image lives under
+# /usr/lib because pacman owns it, so the in-app updater never replaces it: upgrades come from
+# pacman.
+exec /usr/lib/np-desktop/bin/NP-Desktop "$@"

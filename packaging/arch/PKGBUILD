@@ -1,0 +1,69 @@
+# Maintainer: NewPipe e.V. <https://newpipe-ev.de>
+# SPDX-FileCopyrightText: 2026 NewPipe e.V. <https://newpipe-ev.de>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Arch Linux package for NP Desktop.
+#
+# The package wraps the jpackage app image that CI already builds: the image carries its own
+# JRE, the libVLC playback runtime and every codec, so only the libraries a JVM desktop
+# application expects from the host are declared as dependencies.
+#
+# It is not meant to be run by hand. packaging/arch/build-arch-package.sh copies the PKGBUILD
+# and its local sources into a scratch directory, fills in the version and runs makepkg in an
+# Arch Linux environment of the host architecture (x86_64 or aarch64).
+#
+# Environment:
+#   NP_DESKTOP_VERSION    upstream version, e.g. 0.26.0 (required)
+#   NP_DESKTOP_PKGREL     package release number (default: 1)
+#   NP_DESKTOP_APP_IMAGE  absolute path of the jpackage app image (required)
+
+pkgname=np-desktop
+pkgver=${NP_DESKTOP_VERSION:?set NP_DESKTOP_VERSION to the upstream version}
+pkgrel=${NP_DESKTOP_PKGREL:-1}
+pkgdesc='Libre lightweight streaming client for YouTube and other services'
+arch=('x86_64' 'aarch64')
+url='https://github.com/thederpyllamas/NP-Desktop'
+license=('GPL-3.0-or-later')
+depends=(
+    'glibc'
+    'gcc-libs'
+    'zlib'
+    'fontconfig'
+    'freetype2'
+    'libx11'
+    'libxext'
+    'libxrender'
+    'libxi'
+    'libxtst'
+    'libxcb'
+    'alsa-lib'
+    'libglvnd'
+    'mesa'
+    'hicolor-icon-theme'
+)
+# The bundled JRE and playback runtime must not be stripped: makepkg's default strip breaks the
+# jpackage launcher and the prebuilt JVM libraries.
+options=('!strip' '!debug')
+
+source=('np-desktop' 'np-desktop.desktop' 'np-desktop.png' 'LICENSE')
+# The build script refreshes these with updpkgsums; SKIP keeps a manual makepkg run working.
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+_appimage=${NP_DESKTOP_APP_IMAGE:?set NP_DESKTOP_APP_IMAGE to the app image directory}
+
+package() {
+    install -d "$pkgdir/usr/lib/np-desktop"
+
+    # The app image stays in one piece: its launcher resolves lib/app and lib/runtime relative
+    # to itself. /usr/lib keeps it inside the standard file hierarchy, which namcap and the
+    # Arch packaging guidelines expect. `cp -r` (not -a) keeps the modes and symlinks but lets
+    # fakeroot record the files as root owned, whatever the permissions of the build checkout.
+    cp -r "$_appimage/." "$pkgdir/usr/lib/np-desktop/"
+
+    install -Dm755 "$srcdir/np-desktop" "$pkgdir/usr/bin/np-desktop"
+    install -Dm644 "$srcdir/np-desktop.desktop" \
+        "$pkgdir/usr/share/applications/np-desktop.desktop"
+    install -Dm644 "$srcdir/np-desktop.png" \
+        "$pkgdir/usr/share/icons/hicolor/256x256/apps/np-desktop.png"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

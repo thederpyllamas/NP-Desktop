@@ -21,7 +21,7 @@ env:
 
 jobs:
   build-linux:
-    name: Build Linux Deb, Portable and Flatpak Packages
+    name: Build Linux Deb, Portable, Flatpak and Arch Packages
     # Ubuntu 22.04 keeps the bundled libVLC compatible with Debian 12, Ubuntu 22.04 and newer.
     runs-on: ubuntu-22.04
     env:
@@ -114,6 +114,25 @@ jobs:
           echo "TARBALL_PATH=$tarball" >> "$GITHUB_OUTPUT"
           echo "TARBALL_NAME=$tarball" >> "$GITHUB_OUTPUT"
 
+      - name: Build the Arch Linux package
+        id: arch
+        shell: bash
+        run: |
+          # Arch packaging (makepkg, namcap, pacman install test) runs in an Arch Linux
+          # container; the host only needs docker, ffmpeg and the JDK that built the image.
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          bash packaging/arch/build-arch-package.sh \
+            "${{ steps.locate.outputs.APP_DIR }}" \
+            "${{ steps.portable.outputs.VERSION }}" \
+            build/arch
+          package=$(find build/arch -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)
+          if [ -z "$package" ]; then
+            echo "No Arch package found in build output" >&2
+            exit 1
+          fi
+          echo "ARCH_PACKAGE_PATH=$package" >> "$GITHUB_OUTPUT"
+          echo "ARCH_PACKAGE_NAME=$(basename "$package")" >> "$GITHUB_OUTPUT"
+
       - name: Generate a CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
@@ -197,11 +216,15 @@ jobs:
           deb="${{ steps.locate.outputs.DEB_PATH }}"
           tarball="${{ steps.portable.outputs.TARBALL_PATH }}"
           version="${{ steps.portable.outputs.VERSION }}"
+          arch="${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}"
           flatpak="build/flatpak/np-desktop-${version}-x86_64.flatpak"
           sbom="np-desktop-${version}-linux-x86_64.cyclonedx.json"
           {
             echo "$(sha256sum "$deb" | cut -d' ' -f1)  $(basename "$deb")"
             echo "$(sha256sum "$tarball" | cut -d' ' -f1)  $(basename "$tarball")"
+            if [ -f "$arch" ]; then
+              echo "$(sha256sum "$arch" | cut -d' ' -f1)  $(basename "$arch")"
+            fi
             if [ -f "$flatpak" ]; then
               echo "$(sha256sum "$flatpak" | cut -d' ' -f1)  $(basename "$flatpak")"
             fi
@@ -221,6 +244,7 @@ jobs:
           path: |
             ${{ steps.locate.outputs.DEB_PATH }}
             ${{ steps.portable.outputs.TARBALL_PATH }}
+            ${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}
             build/flatpak/*.flatpak
             build/flatpak/*.flatpakrepo
             build/flatpak/*.gpg
@@ -241,6 +265,7 @@ jobs:
           assets=(
             "${{ steps.locate.outputs.DEB_PATH }}"
             "${{ steps.portable.outputs.TARBALL_PATH }}"
+            "${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}"
             "np-desktop-${{ steps.portable.outputs.VERSION }}-linux-x86_64.cyclonedx.json"
             checksums-linux-sha256.txt
           )
@@ -250,3 +275,130 @@ jobs:
           gh release upload "$tag" "${assets[@]}" --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-linux-arm64:
+    name: Build Arch Linux ARM64 Package
+    # The app image, its bundled JRE and the libVLC runtime are architecture specific, so the
+    # aarch64 package is built natively on an arm64 runner. GitHub-hosted arm64 runners are
+    # available to public repositories.
+    runs-on: ubuntu-24.04-arm
+    env:
+      APP_ID: io.github.tauseef666_ctrl.NP_Desktop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: 'gradle'
+
+      - name: Install the libVLC runtime build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvlc5 libvlccore9 vlc-plugin-base patchelf file ffmpeg
+          # Ubuntu's packaged patchelf can corrupt RELR relocations. Use the verified upstream
+          # aarch64 release binary, matching the x86_64 runtime build above.
+          curl -fsSL -o /tmp/patchelf.tar.gz \
+            "https://github.com/NixOS/patchelf/releases/download/${PATCHELF_VERSION}/patchelf-${PATCHELF_VERSION}-aarch64.tar.gz"
+          echo "2281dd071995b449b9ce7c53c71d6d56ec3a280ae1cc66b779442abf624f7c10  /tmp/patchelf.tar.gz" \
+            | sha256sum --check --strict
+          mkdir -p /tmp/patchelf
+          tar -xzf /tmp/patchelf.tar.gz -C /tmp/patchelf
+          echo "/tmp/patchelf/bin" >> "$GITHUB_PATH"
+          /tmp/patchelf/bin/patchelf --version
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+        shell: bash
+
+      - name: Build the portable libVLC runtime
+        shell: bash
+        run: packaging/linux/build-vlc-runtime.sh build/vlc-runtime
+
+      - name: Build the aarch64 app image with the bundled runtime
+        shell: bash
+        run: |
+          ./gradlew :desktopApp:createReleaseDistributable \
+            -PvlcPrefix="$PWD/build/vlc-runtime" --no-daemon
+
+      - name: Locate the app image
+        id: locate
+        shell: bash
+        run: |
+          app=$(find desktopApp/build/compose/binaries/main-release/app \
+            -maxdepth 1 -mindepth 1 -type d -print -quit)
+          if [ -z "$app" ]; then
+            echo "No app image found in build output" >&2
+            exit 1
+          fi
+          echo "Found app image: $app ($(du -sh "$app" | cut -f1))"
+          echo "APP_DIR=$app" >> "$GITHUB_OUTPUT"
+
+      - name: Build the Arch Linux ARM64 package
+        id: arch
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          bash packaging/arch/build-arch-package.sh \
+            "${{ steps.locate.outputs.APP_DIR }}" "$version" build/arch-arm64
+          package=$(find build/arch-arm64 -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)
+          if [ -z "$package" ]; then
+            echo "No Arch package found in build output" >&2
+            exit 1
+          fi
+          echo "Found package: $package ($(du -h "$package" | cut -f1))"
+          echo "ARCH_PACKAGE_PATH=$package" >> "$GITHUB_OUTPUT"
+          echo "ARCH_PACKAGE_NAME=$(basename "$package")" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test the bundled runtime
+        shell: bash
+        run: packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          package="${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}"
+          sha256sum "$package" | cut -d' ' -f1 > /tmp/hash
+          echo "$(cat /tmp/hash)  $(basename "$package")" > checksums-linux-aarch64-sha256.txt
+          cat checksums-linux-aarch64-sha256.txt
+
+      - name: Upload ARM64 artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux-arm64
+          path: |
+            ${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}
+            checksums-linux-aarch64-sha256.txt
+          retention-days: 7
+
+      - name: Attach to GitHub Release
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          # The x86_64 and Windows jobs create the release; wait until it exists so the upload
+          # never races with the release creation.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "NP Desktop $tag" \
+              --notes "Automated build for $tag" || true
+          fi
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            gh release view "$tag" >/dev/null 2>&1 && break
+            sleep 6
+          done
+          gh release upload "$tag" \
+            "${{ steps.arch.outputs.ARCH_PACKAGE_PATH }}" \
+            checksums-linux-aarch64-sha256.txt --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+

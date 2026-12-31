@@ -166,18 +166,22 @@ jobs:
             | Debian/Ubuntu (amd64) | `np-desktop_${{ steps.tag.outputs.VERSION }}_amd64.deb` | Bundles the JRE and the playback runtime |
             | Any Linux (x64) | `np-desktop-${{ steps.tag.outputs.VERSION }}-linux-x64.tar.gz` | Portable app image, updates itself in-app |
             | Linux (x64, sandboxed) | `np-desktop-${{ steps.tag.outputs.VERSION }}-x86_64.flatpak` | Flatpak bundle; install the newer bundle to update |
+            | Arch Linux (x86_64) | `np-desktop-${{ steps.tag.outputs.VERSION }}-1-x86_64.pkg.tar.zst` | pacman package, upgraded with `pacman -U` |
+            | Arch Linux ARM (aarch64) | `np-desktop-${{ steps.tag.outputs.VERSION }}-1-aarch64.pkg.tar.zst` | pacman package for Arch Linux ARM, including ARM phones |
             | Android | `NewPipe_v${{ steps.tag.outputs.VERSION }}.apk` | Android phones and tablets |
 
             Android TV has a separate `NewPipe-TV` release.
 
             ### 🔒 Verification
             Every asset ships with a SHA-256 checksum file:
-            `checksums-windows-sha256.txt`, `checksums-linux-sha256.txt` or
-            `checksums-apk-sha256.txt`. The Linux checksum file covers the DEB, the portable
-            tarball, the Flatpak bundle and its CycloneDX SBOM.
+            `checksums-windows-sha256.txt`, `checksums-linux-sha256.txt`,
+            `checksums-linux-aarch64-sha256.txt` or `checksums-apk-sha256.txt`. The Linux checksum
+            file covers the DEB, the portable tarball, the Flatpak bundle, the Arch package and its
+            CycloneDX SBOM; the aarch64 file covers the Arch Linux ARM package.
 
             ```bash
             sha256sum -c --ignore-missing checksums-linux-sha256.txt   # Linux
+            sha256sum -c --ignore-missing checksums-linux-aarch64-sha256.txt   # Arch Linux ARM
             ```
             ```powershell
             (Get-FileHash .\*.msi -Algorithm SHA256).Hash   # Windows
@@ -195,6 +199,8 @@ jobs:
             - Like/dislike counts, local Watch later and Liked lists
             - New-upload notifications for subscribed channels
             - Side rail navigation, resizable window, fullscreen modes
+            - Touch layout on phone displays: bottom navigation bar, larger tap targets and a
+              window that fills the screen
             - YouTube-like keyboard shortcuts
             - Download manager, local history & subscriptions
             - Multi-service: YouTube, SoundCloud, PeerTube, Bandcamp, media.ccc.de

@@ -53,6 +53,10 @@ def _expected_main_assets(version: str) -> tuple[str, ...]:
         f"np-desktop_{version}_amd64.deb",
         f"np-desktop-{version}-linux-x64.tar.gz",
         f"np-desktop-{version}-x86_64.flatpak",
+        f"np-desktop-{version}-1-x86_64.pkg.tar.zst",
+        f"np-desktop-{version}-1-aarch64.pkg.tar.zst",
+        "checksums-linux-sha256.txt",
+        "checksums-linux-aarch64-sha256.txt",
         f"NewPipe_v{version}.apk",
     )
 
@@ -99,22 +103,33 @@ def _update_versions(text: str, old_main: str, new_main: str, new_tv: str | None
     return text
 
 
-def _update_card_size(html: str, card_id: str, size: str) -> str:
+def _update_card_size(html: str, card_id: str, size: str, label: str = "Size") -> str:
     card = re.compile(
         r'<article\b[^>]*\bid="' + re.escape(card_id) + r'"[^>]*>.*?</article>', re.S
     )
     match = card.search(html)
     if not match:
         raise RuntimeError(f"download card {card_id!r} not found")
+    size_entry = r"(<dt>" + re.escape(label) + r"</dt><dd>).*?(</dd>)"
     block, count = re.subn(
-        r"(<dt>Size</dt><dd>)\d+ MB(</dd>)",
+        size_entry,
         lambda m: m.group(1) + size + m.group(2),
         match.group(0),
         count=1,
     )
     if count != 1:
-        raise RuntimeError(f"size entry for card {card_id!r} not found")
+        raise RuntimeError(f"size entry {label!r} for card {card_id!r} not found")
     return html[: match.start()] + block + html[match.end() :]
+
+
+def _update_card_link(html: str, link_id: str, url: str) -> str:
+    pattern = re.compile(
+        r'(<a\b[^>]*\bid="' + re.escape(link_id) + r'"[^>]*\bhref=")[^"]*(")', re.S
+    )
+    updated, count = pattern.subn(lambda m: m.group(1) + url + m.group(2), html, count=1)
+    if count != 1:
+        raise RuntimeError(f"download link {link_id!r} not found")
+    return updated
 
 
 def _replace_size(text: str, pattern: str, size: str, *, exactly_one: bool = True) -> str:
@@ -127,10 +142,20 @@ def _replace_size(text: str, pattern: str, size: str, *, exactly_one: bool = Tru
 
 
 def _update_readme_row(text: str, label: str, size: str) -> str:
-    pattern = r"(\|\s*" + re.escape(label) + r"\s*\|[^\n]*?\|\s*)\d+ MB(\s*\|)"
+    pattern = r"(\|\s*" + re.escape(label) + r"\s*\|[^\n]*?\|\s*)(?:\d+ MB|—)(\s*\|)"
     updated, count = re.subn(pattern, lambda m: m.group(1) + size + m.group(2), text)
     if count != 1:
         raise RuntimeError(f"expected one README row for {label!r}, found {count}")
+    return updated
+
+
+def _update_readme_asset_link(text: str, label: str, url: str) -> str:
+    pattern = re.compile(
+        r"(\|\s*" + re.escape(label) + r"\s*\|\s*\[[^\]]+\]\()([^)]+)(\)\s*\|)"
+    )
+    updated, count = pattern.subn(lambda m: m.group(1) + url + m.group(3), text, count=1)
+    if count != 1:
+        raise RuntimeError(f"expected one README asset link for {label!r}, found {count}")
     return updated
 
 
@@ -149,6 +174,8 @@ def _apply_sizes(
     deb = size_of(main_assets, f"np-desktop_{version}_amd64.deb")
     portable = size_of(main_assets, f"np-desktop-{version}-linux-x64.tar.gz")
     flatpak = size_of(main_assets, f"np-desktop-{version}-x86_64.flatpak")
+    arch = size_of(main_assets, f"np-desktop-{version}-1-x86_64.pkg.tar.zst")
+    arch_arm = size_of(main_assets, f"np-desktop-{version}-1-aarch64.pkg.tar.zst")
     android = size_of(main_assets, f"NewPipe_v{version}.apk")
     tv = (
         size_of(tv_assets, f"NewPipe-TV_v{tv_version}.apk")
@@ -169,6 +196,30 @@ def _apply_sizes(
             text = _update_card_size(text, "portable", portable)
         if flatpak:
             text = _update_card_size(text, "flatpak", flatpak)
+        if arch:
+            text = _update_card_size(text, "arch", arch)
+            text = _update_card_link(
+                text,
+                "arch-download-x86_64",
+                f"https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v{version}/np-desktop-{version}-1-x86_64.pkg.tar.zst",
+            )
+            text = _update_card_link(
+                text,
+                "arch-checksum-x86_64",
+                f"https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v{version}/checksums-linux-sha256.txt",
+            )
+        if arch_arm:
+            text = _update_card_size(text, "arch", arch_arm, label="ARM64 size")
+            text = _update_card_link(
+                text,
+                "arch-download-aarch64",
+                f"https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v{version}/np-desktop-{version}-1-aarch64.pkg.tar.zst",
+            )
+            arm_checksum = (
+                f"https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v{version}/checksums-linux-aarch64-sha256.txt"
+            )
+            text = _update_card_link(text, "arch-checksum-aarch64", arm_checksum)
+            text = _update_card_link(text, "linux-arm64-checksum", arm_checksum)
         if android:
             text = _update_card_size(text, "android", android)
         if tv:
@@ -192,6 +243,20 @@ def _apply_sizes(
             text = _update_readme_row(text, "Portable Linux (x64)", portable)
         if flatpak:
             text = _update_readme_row(text, "Flatpak bundle (x64)", flatpak)
+        if arch:
+            text = _update_readme_row(text, "Arch Linux (x86_64)", arch)
+            text = _update_readme_asset_link(
+                text,
+                "Arch Linux (x86_64)",
+                f"https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v{version}/np-desktop-{version}-1-x86_64.pkg.tar.zst",
+            )
+        if arch_arm:
+            text = _update_readme_row(text, "Arch Linux ARM (aarch64)", arch_arm)
+            text = _update_readme_asset_link(
+                text,
+                "Arch Linux ARM (aarch64)",
+                f"https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v{version}/np-desktop-{version}-1-aarch64.pkg.tar.zst",
+            )
         if android:
             text = _update_readme_row(text, "Android (phone / tablet)", android)
         if tv:

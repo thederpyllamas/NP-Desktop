@@ -12,6 +12,8 @@ This guide covers installing NP Desktop on Windows and Linux, verifying your dow
 | --- | --- | --- |
 | Windows 10/11 (x64) | `NP-Desktop-<version>.msi` | Bundles a JRE and the VLC libraries — no separate installs needed |
 | Debian/Ubuntu (amd64) | `np-desktop_<version>_amd64.deb` | Bundles a JRE and the playback runtime — no separate VLC install |
+| Arch Linux (x86_64) | `np-desktop-<version>-1-x86_64.pkg.tar.zst` | pacman package; bundles a JRE and the playback runtime |
+| Arch Linux ARM (aarch64) | `np-desktop-<version>-1-aarch64.pkg.tar.zst` | For Arch Linux ARM, including ARM phones such as the PinePhone |
 | Any Linux (x64) | `np-desktop-<version>-linux-x64.tar.gz` | Portable app image; bundles the playback runtime, updates itself in-app |
 | Linux (x64, sandboxed) | `np-desktop-<version>-x86_64.flatpak` | Flatpak bundle; update by installing the newer bundle |
 | Android (phone / tablet) | `NewPipe_v<version>.apk` | Android phone and tablet build |
@@ -21,7 +23,7 @@ This guide covers installing NP Desktop on Windows and Linux, verifying your dow
 
 ## Verify the checksum (recommended)
 
-Each release ships SHA-256 checksum files (for example `checksums-windows-sha256.txt` and `checksums-linux-sha256.txt`). Verify your download before installing.
+Each release ships SHA-256 checksum files (for example `checksums-windows-sha256.txt` and `checksums-linux-sha256.txt`; the Arch Linux ARM package is covered by `checksums-linux-aarch64-sha256.txt`). Verify your download before installing.
 
 **Windows** (PowerShell or Command Prompt):
 
@@ -41,6 +43,8 @@ or:
 sha256sum np-desktop_<version>_amd64.deb
 sha256sum np-desktop-<version>-linux-x64.tar.gz
 sha256sum np-desktop-<version>-x86_64.flatpak
+sha256sum np-desktop-<version>-1-x86_64.pkg.tar.zst
+sha256sum -c --ignore-missing checksums-linux-aarch64-sha256.txt   # ARM package
 ```
 
 Compare the output with the corresponding checksum file attached to the release. If they do not match, re-download the file; if the mismatch persists, do not install it and open an issue.
@@ -98,9 +102,49 @@ Launch **NP Desktop** from your applications menu (menu group "NP Desktop"). If 
 
 The deb package maintainer is `NewPipe e.V. <https://newpipe-ev.de>`.
 
+## Linux Installation (Arch Linux, x86_64 and Arch Linux ARM)
+
+The Arch package is built with `makepkg` on Arch Linux and on Arch Linux ARM, so the x86_64 and
+aarch64 builds both bundle their own JRE and playback runtime. You do **not** need a system `vlc`
+package.
+
+```bash
+# Arch Linux (x86_64)
+sudo pacman -U np-desktop-<version>-1-x86_64.pkg.tar.zst
+
+# Arch Linux ARM (aarch64), for example on an ARM phone
+sudo pacman -U np-desktop-<version>-1-aarch64.pkg.tar.zst
+```
+
+pacman owns the installation: the app image is installed under `/usr/lib/np-desktop`, the
+`np-desktop` command in `/usr/bin`, and a desktop entry with the application icon in the usual
+`/usr/share` locations. Remove it with `sudo pacman -R np-desktop`. Because the package owns
+those files, the in-app updater does not replace them; it points at the release page, and the
+newer package is installed with `pacman -U` again.
+
+### Phone and touch layout
+
+On a phone-sized portrait display the desktop UI lays itself out for touch: navigation moves to
+a bottom bar with a "More" sheet that lists every section, tap targets grow to at least 48dp, the
+home toolbar switches to an icon search button and the window opens at the size of the screen.
+This is the layout an ARM phone running Arch Linux ARM gets.
+
+| Variable | Effect |
+| --- | --- |
+| `NP_FORM=phone` | Force the touch layout on any display |
+| `NP_FORM=desktop` | Force the pointer layout (hover rail, desktop window size) |
+| `NP_FORM=tv` | Force the television layout (D-pad, permanently visible rail) |
+
+The first three also work through the Java property `newpipe.form`. On a phone, the launcher's
+desktop entry can carry the override if the automatic detection picks the wrong layout:
+
+```bash
+NP_FORM=phone np-desktop
+```
+
 ## Linux Installation (any distribution, portable)
 
-On Arch, CachyOS, Fedora, openSUSE and other non-Debian distributions use the portable archive. It is the same app image as the Debian package, without dpkg, and bundles the playback runtime — no VLC package is required.
+On CachyOS, Fedora, openSUSE and other non-Debian distributions use the portable archive. It is the same app image as the Debian package, without dpkg, and bundles the playback runtime — no VLC package is required. Arch Linux and Arch Linux ARM install the package above instead.
 
 ```bash
 mkdir -p ~/.local/share/np-desktop ~/.local/bin
@@ -158,6 +202,7 @@ NP Desktop updates itself from the release channel:
 
 - **Portable install (above):** the app downloads `np-desktop-<version>-linux-x64.tar.gz`, verifies the SHA-256 checksum, stages it next to the running installation, restarts and swaps the directory. No root password is needed and nothing outside `~/.local/share/np-desktop` is touched.
 - **Debian package:** the update downloads the `.deb` and hands it to your software installer (or `pkexec dpkg -i`), which asks for the administrator password.
+- **Arch package:** pacman owns `/usr/lib/np-desktop`, so the app cannot replace itself; it opens the release page and you install the newer package with `pacman -U`.
 - **Flatpak:** the app detects the sandbox and points you to the release page; it never tries to replace files under `/app`. Install the newer bundle to update (or use a self-hosted signed repository with `flatpak update`).
 - **Other layouts:** when the installation directory is not writable (for example a system-wide unpack under `/opt`), the app offers the release page instead, because replacing those files needs administrator rights.
 

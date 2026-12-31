@@ -25,7 +25,18 @@
 set -euo pipefail
 
 OUT=${1:-build/vlc-runtime}
-LIB_DIR=${VLC_LIB_DIR:-/usr/lib/x86_64-linux-gnu}
+if [ -n "${VLC_LIB_DIR:-}" ]; then
+    LIB_DIR=$VLC_LIB_DIR
+else
+    MULTIARCH=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)
+    if [ -z "$MULTIARCH" ]; then
+        case "$(uname -m)" in
+            x86_64) MULTIARCH=x86_64-linux-gnu ;;
+            aarch64|arm64) MULTIARCH=aarch64-linux-gnu ;;
+        esac
+    fi
+    LIB_DIR="/usr/lib/$MULTIARCH"
+fi
 PLUGIN_DIR=${VLC_PLUGIN_DIR:-"$LIB_DIR/vlc/plugins"}
 PATCHELF=${PATCHELF:-patchelf}
 

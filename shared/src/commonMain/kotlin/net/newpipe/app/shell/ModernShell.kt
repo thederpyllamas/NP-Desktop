@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,13 +80,16 @@ import net.newpipe.app.ui.Breakpoints
 import net.newpipe.app.ui.Layout
 import net.newpipe.app.ui.PlayerUiState
 import net.newpipe.app.ui.Motion
+import net.newpipe.app.ui.isPhoneLayout
 import net.newpipe.app.ui.isTvLayout
 import net.newpipe.app.ui.Glass
 import net.newpipe.app.ui.Radius
 import net.newpipe.app.ui.Spacing
 import newpipe.shared.generated.resources.Res
+import newpipe.shared.generated.resources.ic_close
 import newpipe.shared.generated.resources.ic_file_download
 import newpipe.shared.generated.resources.ic_live_tv
+import newpipe.shared.generated.resources.ic_more_vert
 import newpipe.shared.generated.resources.ic_movie
 import newpipe.shared.generated.resources.ic_music_note
 import newpipe.shared.generated.resources.ic_podcasts
@@ -186,6 +190,10 @@ private val shellSections = listOf(
  * pointer to the left edge of the window reveals the rail; it hides again shortly after the pointer
  * leaves it. Rail clicks work normally because the rail stays open while the pointer is over it.
  *
+ * A phone-sized display has no pointer that could hover an edge, so [isPhoneLayout] replaces the
+ * rail with a touch navigation bar at the bottom of the window; "More" opens the full list of
+ * destinations as a sheet. On the phone layout the bottom bar and the mini player never overlap.
+ *
  * @param currentDestination the destination currently shown, used to highlight the rail entry
  * @param onNavigate invoked when a rail entry is activated
  * @param immersive whether the player currently uses the whole window; the rail stays hidden then
@@ -214,15 +222,24 @@ fun ModernShell(
     val railInteraction = remember { MutableInteractionSource() }
     val railHovered by railInteraction.collectIsHoveredAsState()
 
-    // The layout split between desktop (Windows/Linux, hover driven) and television
-    // (Android TV, remote driven): a television always shows its rail and never uses the
-    // hover reveal, while the desktop keeps the edge reveal with auto collapse.
+    // The layout split between desktop (Windows/Linux, hover driven), phone (touch driven) and
+    // television (Android TV, remote driven): a television always shows its rail and never uses
+    // the hover reveal, the phone replaces the rail with a bottom navigation bar, while the
+    // desktop keeps the edge reveal with auto collapse.
     val tv = isTvLayout
+    val phone = isPhoneLayout
 
     var revealed by remember { mutableStateOf(false) }
+    var showAllDestinations by remember { mutableStateOf(false) }
+
+    // A phone has neither a pointer nor an edge to hover, so the destination sheet closes as soon
+    // as the layout changes back to a pointer driven one.
+    LaunchedEffect(phone) {
+        if (!phone) showAllDestinations = false
+    }
 
     // On the home screen the rail is always visible in its collapsed form and expands on hover.
-    val collapsedRail = !tv && currentDestination == Destination.Home && !immersive
+    val collapsedRail = !tv && !phone && currentDestination == Destination.Home && !immersive
 
     // Navigating from the rail collapses it at once, so that the expanded panel does not stay
     // open over the content of the new screen while the pointer is still on it.
@@ -231,8 +248,8 @@ fun ModernShell(
         onNavigate(destination)
     }
 
-    LaunchedEffect(edgeHovered, railHovered, immersive, tv) {
-        if (tv) return@LaunchedEffect
+    LaunchedEffect(edgeHovered, railHovered, immersive, tv, phone) {
+        if (tv || phone) return@LaunchedEffect
         if (immersive) {
             revealed = false
             return@LaunchedEffect
@@ -276,6 +293,10 @@ fun ModernShell(
             else -> 0.dp
         }
 
+        // The bottom navigation bar is part of the window, not an overlay: the content and the
+        // mini player stop above it so no tap target is covered.
+        val contentBottomPadding = if (phone && !immersive) PHONE_NAV_HEIGHT else 0.dp
+
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
@@ -286,7 +307,7 @@ fun ModernShell(
                     // Scaffold paint it themselves, the others (history, downloads, ...) rely
                     // on this one so they never show the bright default window background.
                     .background(MaterialTheme.colorScheme.background)
-                    .padding(start = contentStartPadding)
+                    .padding(start = contentStartPadding, bottom = contentBottomPadding)
             ) {
                 content()
             }
@@ -311,6 +332,7 @@ fun ModernShell(
                     onClose = { controller.clear() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .padding(bottom = contentBottomPadding)
                         .zIndex(2f)
                 )
             }
@@ -385,7 +407,8 @@ fun ModernShell(
                 )
             }
 
-            // On TV the rail is permanently visible; on desktop it is hover revealed.
+            // On TV the rail is permanently visible; on desktop it is hover revealed. A phone
+            // gets a bottom navigation bar instead, because nothing on a touch screen can hover.
             if (tv) {
                 if (!immersive) {
                     NavigationRail(
@@ -400,7 +423,7 @@ fun ModernShell(
                             .zIndex(1f)
                     )
                 }
-            } else {
+            } else if (!phone) {
                 if (collapsedRail && !revealed) {
                     NavigationRail(
                         currentDestination = currentDestination,
@@ -447,6 +470,28 @@ fun ModernShell(
                                 .fillMaxHeight()
                         )
                     }
+                }
+            }
+
+            if (phone && !immersive) {
+                PhoneNavigationBar(
+                    currentDestination = currentDestination,
+                    onNavigate = railNavigate,
+                    onShowAll = { showAllDestinations = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(3f)
+                )
+
+                if (showAllDestinations) {
+                    PhoneDestinationSheet(
+                        currentDestination = currentDestination,
+                        onSelect = { destination ->
+                            showAllDestinations = false
+                            railNavigate(destination)
+                        },
+                        onDismiss = { showAllDestinations = false }
+                    )
                 }
             }
         }
@@ -667,6 +712,231 @@ private fun NavigationRailItem(
             }
         }
     }
+}
+
+/** Height of the phone navigation bar; a thumb target, not a desktop toolbar row. */
+private val PHONE_NAV_HEIGHT = 64.dp
+
+/** Height of a destination row in the phone sheet; a comfortable touch target. */
+private val PHONE_SHEET_ROW_HEIGHT = 56.dp
+
+/** The destinations of the phone navigation bar; everything else is one tap away in "More". */
+private val phonePrimaryEntries = listOf(
+    ShellEntry(Destination.Home, "Home", Res.drawable.ic_home),
+    ShellEntry(Destination.Subscriptions, "Feed", Res.drawable.ic_subscriptions),
+    ShellEntry(Destination.Search, "Search", Res.drawable.ic_search),
+    ShellEntry(Destination.Downloads, "Downloads", Res.drawable.ic_file_download)
+)
+
+/**
+ * The touch navigation of the phone layout: four primary destinations plus an entry that opens
+ * the complete destination sheet. Every item spans a quarter of the bar, so it stays a
+ * comfortable tap target even on a narrow phone screen.
+ */
+@Composable
+private fun PhoneNavigationBar(
+    currentDestination: Destination,
+    onNavigate: (Destination) -> Unit,
+    onShowAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val onPrimaryDestination = phonePrimaryEntries.any { it.destination == currentDestination }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Glass.color(0.98f),
+        shadowElevation = 12.dp,
+        border = Glass.borderStroke()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(PHONE_NAV_HEIGHT),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            phonePrimaryEntries.forEach { entry ->
+                PhoneBarButton(
+                    label = entry.label,
+                    icon = entry.icon,
+                    selected = entry.destination == currentDestination,
+                    onClick = { onNavigate(entry.destination) }
+                )
+            }
+            PhoneBarButton(
+                label = "More",
+                icon = Res.drawable.ic_more_vert,
+                selected = !onPrimaryDestination,
+                onClick = onShowAll
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.PhoneBarButton(
+    label: String,
+    icon: DrawableResource,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .padding(vertical = Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+/**
+ * The full destination list of the phone layout, shown as a sheet over a scrim. Tapping the
+ * scrim or the close button dismisses it without navigating.
+ */
+@Composable
+private fun PhoneDestinationSheet(
+    currentDestination: Destination,
+    onSelect: (Destination) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(4f)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable(onClick = onDismiss)
+        )
+
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.85f),
+            color = Glass.color(0.99f),
+            shape = RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl),
+            border = Glass.borderStroke()
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Browse",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_close),
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = Spacing.lg)
+                ) {
+                    shellSections.forEach { section ->
+                        Text(
+                            text = section.label,
+                            modifier = Modifier.padding(
+                                start = Spacing.lg,
+                                top = Spacing.md,
+                                bottom = 2.dp
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        section.entries.forEach { entry ->
+                            PhoneDestinationRow(
+                                entry = entry,
+                                selected = entry.destination == currentDestination,
+                                onClick = { onSelect(entry.destination) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneDestinationRow(
+    entry: ShellEntry,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(PHONE_SHEET_ROW_HEIGHT)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.lg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+    ) {
+        Icon(
+            painter = painterResource(entry.icon),
+            contentDescription = entry.label,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = entry.label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = Spacing.lg),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    )
 }
 
 /** How long the pointer may leave the rail before it hides. */

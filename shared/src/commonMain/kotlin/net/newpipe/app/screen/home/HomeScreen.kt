@@ -31,6 +31,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -57,6 +58,7 @@ import net.newpipe.app.navigation.Destination
 import net.newpipe.app.navigation.Navigator
 import net.newpipe.app.screen.search.Message
 import net.newpipe.app.ui.Spacing
+import net.newpipe.app.ui.isPhoneLayout
 import net.newpipe.app.viewmodel.home.HomeViewModel
 import newpipe.shared.generated.resources.Res
 import newpipe.shared.generated.resources.ic_search
@@ -121,40 +123,56 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    // The search entry sits centred in the toolbar like on YouTube and grows
-                    // with the window width up to a sensible maximum.
-                    Spacer(modifier = Modifier.weight(0.5f))
-
-                    Surface(
-                        onClick = { navigator.navigateTo(Destination.Search) },
-                        shape = RoundedCornerShape(percent = 50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        border = net.newpipe.app.ui.Glass.borderStroke(),
-                        modifier = Modifier
-                            .height(HOME_SEARCH_HEIGHT)
-                            .fillMaxWidth(0.72f)
-                            .widthIn(min = HOME_SEARCH_MIN_WIDTH, max = HOME_SEARCH_MAX_WIDTH)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    if (isPhoneLayout) {
+                        // A phone toolbar has no room for a wide search field: the title and a
+                        // thumb-sized search button are enough, and the search screen offers the
+                        // full field once it opens.
+                        Spacer(modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = { navigator.navigateTo(Destination.Search) },
+                            modifier = Modifier.size(PHONE_SEARCH_BUTTON_SIZE)
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_search),
-                                contentDescription = "Search",
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "Search on NP Desktop",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                contentDescription = "Search"
                             )
                         }
-                    }
+                    } else {
+                        // The search entry sits centred in the toolbar like on YouTube and grows
+                        // with the window width up to a sensible maximum.
+                        Spacer(modifier = Modifier.weight(0.5f))
 
-                    Spacer(modifier = Modifier.weight(0.5f))
+                        Surface(
+                            onClick = { navigator.navigateTo(Destination.Search) },
+                            shape = RoundedCornerShape(percent = 50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            border = net.newpipe.app.ui.Glass.borderStroke(),
+                            modifier = Modifier
+                                .height(HOME_SEARCH_HEIGHT)
+                                .fillMaxWidth(0.72f)
+                                .widthIn(min = HOME_SEARCH_MIN_WIDTH, max = HOME_SEARCH_MAX_WIDTH)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = Spacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_search),
+                                    contentDescription = "Search",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Search on NP Desktop",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.weight(0.5f))
+                    }
                 }
             }
         }
@@ -372,6 +390,9 @@ private fun SectionHeader(
  */
 /** Height of the compact home toolbar. */
 private val HOME_BAR_HEIGHT = 56.dp
+
+/** Touch target of the search button in the phone toolbar. */
+private val PHONE_SEARCH_BUTTON_SIZE = 48.dp
 
 /** Maximum width of the search entry in the home toolbar. */
 private val HOME_SEARCH_MAX_WIDTH = 640.dp

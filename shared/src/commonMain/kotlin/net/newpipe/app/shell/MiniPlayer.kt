@@ -53,6 +53,7 @@ import net.newpipe.app.composable.VideoSurface
 import net.newpipe.app.service.PlaybackController
 import net.newpipe.app.ui.Radius
 import net.newpipe.app.ui.Spacing
+import net.newpipe.app.ui.isPhoneLayout
 import newpipe.shared.generated.resources.Res
 import newpipe.shared.generated.resources.ic_close
 import newpipe.shared.generated.resources.ic_fullscreen
@@ -93,6 +94,13 @@ fun MiniPlayer(
     val queueCount by queueRepository.queue.collectAsState()
     var showQueue by remember { mutableStateOf(false) }
 
+    // A phone has no room for the queue button next to a wide video frame; the play queue stays
+    // reachable from the watch page, and the remaining controls get thumb-sized touch targets.
+    val phone = isPhoneLayout
+    val miniHeight = if (phone) PHONE_MINI_HEIGHT else MINI_HEIGHT
+    val videoWidth = if (phone) PHONE_MINI_VIDEO_WIDTH else MINI_VIDEO_WIDTH
+    val controlSize = if (phone) PHONE_CONTROL_SIZE else MINI_CONTROL_SIZE
+
     AnimatedVisibility(
         visible = visible && state.title.isNotEmpty(),
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -112,7 +120,7 @@ fun MiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(MINI_HEIGHT)
+                    .height(miniHeight)
                     .background(
                         net.newpipe.app.ui.Glass.shine
                     )
@@ -123,7 +131,7 @@ fun MiniPlayer(
                 // The video itself, keeps rendering the shared controller frames.
                 Box(
                     modifier = Modifier
-                        .width(MINI_VIDEO_WIDTH)
+                        .width(videoWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(Radius.md))
                         .background(Color.Black)
@@ -198,40 +206,42 @@ fun MiniPlayer(
                     }
                 }
 
-                IconButton(
-                    onClick = { showQueue = true },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    // The count is a badge in the corner of the icon instead of a second child
-                    // of the button: two plain children of an IconButton are stacked on top of
-                    // each other, which drew the number over the playlist glyph.
-                    Box(modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_playlist_add),
-                            contentDescription = "Open play queue",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(20.dp)
-                        )
-                        if (queueCount.isNotEmpty()) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
+                if (!phone) {
+                    IconButton(
+                        onClick = { showQueue = true },
+                        modifier = Modifier.size(controlSize)
+                    ) {
+                        // The count is a badge in the corner of the icon instead of a second
+                        // child of the button: two plain children of an IconButton are stacked
+                        // on top of each other, which drew the number over the playlist glyph.
+                        Box(modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_playlist_add),
+                                contentDescription = "Open play queue",
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 4.dp, y = (-3).dp)
-                            ) {
-                                Text(
-                                    text = if (queueCount.size > 9) {
-                                        "9+"
-                                    } else {
-                                        queueCount.size.toString()
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 3.dp)
-                                )
+                                    .align(Alignment.Center)
+                                    .size(20.dp)
+                            )
+                            if (queueCount.isNotEmpty()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-3).dp)
+                                ) {
+                                    Text(
+                                        text = if (queueCount.size > 9) {
+                                            "9+"
+                                        } else {
+                                            queueCount.size.toString()
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.padding(horizontal = 3.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -241,7 +251,7 @@ fun MiniPlayer(
                     onClick = {
                         if (state.playing) controller.pause() else controller.resume()
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(controlSize)
                 ) {
                     Icon(
                         painter = if (state.playing) {
@@ -256,7 +266,7 @@ fun MiniPlayer(
 
                 IconButton(
                     onClick = onExpand,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(controlSize)
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_fullscreen),
@@ -267,7 +277,7 @@ fun MiniPlayer(
 
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(controlSize)
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_close),
@@ -294,6 +304,12 @@ fun MiniPlayer(
 
 private val MINI_HEIGHT = 104.dp
 private val MINI_VIDEO_WIDTH = 176.dp
+private val MINI_CONTROL_SIZE = 36.dp
+
+// Phone layout: a shorter bar, a smaller frame and thumb-sized controls.
+private val PHONE_MINI_HEIGHT = 88.dp
+private val PHONE_MINI_VIDEO_WIDTH = 88.dp
+private val PHONE_CONTROL_SIZE = 48.dp
 private val MINI_SHAPE: Shape = RoundedCornerShape(Radius.lg)
 
 private fun formatMiniTime(ms: Long): String {

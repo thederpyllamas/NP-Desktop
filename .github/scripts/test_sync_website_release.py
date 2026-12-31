@@ -31,7 +31,11 @@ def main_files(version: str, base: int = 10_000_000) -> dict[str, int]:
         f"np-desktop_{version}_amd64.deb": base + 1_000_000,
         f"np-desktop-{version}-linux-x64.tar.gz": base + 2_000_000,
         f"np-desktop-{version}-x86_64.flatpak": base + 3_000_000,
-        f"NewPipe_v{version}.apk": base + 4_000_000,
+        f"np-desktop-{version}-1-x86_64.pkg.tar.zst": base + 4_000_000,
+        f"np-desktop-{version}-1-aarch64.pkg.tar.zst": base + 5_000_000,
+        "checksums-linux-sha256.txt": 250,
+        "checksums-linux-aarch64-sha256.txt": 90,
+        f"NewPipe_v{version}.apk": base + 6_000_000,
     }
 
 
@@ -56,7 +60,7 @@ class SyncTest(unittest.TestCase):
     def read(self, rel: str) -> str:
         return (self.root / rel).read_text(encoding="utf-8")
 
-    def test_current_releases_are_in_sync(self) -> None:
+    def test_current_release_assets_sync_arch_downloads(self) -> None:
         text = self.read("website/main.js")
         current = sync.re.search(r'version:\s*"(\d+\.\d+\.\d+)"', text).group(1)
         main_assets = {
@@ -64,12 +68,30 @@ class SyncTest(unittest.TestCase):
             f"np-desktop_{current}_amd64.deb": 190_749_422,
             f"np-desktop-{current}-linux-x64.tar.gz": 214_085_361,
             f"np-desktop-{current}-x86_64.flatpak": 185_739_456,
+            f"np-desktop-{current}-1-x86_64.pkg.tar.zst": 190_000_000,
+            f"np-desktop-{current}-1-aarch64.pkg.tar.zst": 190_200_000,
+            "checksums-linux-sha256.txt": 250,
+            "checksums-linux-aarch64-sha256.txt": 90,
             f"NewPipe_v{current}.apk": 17_224_864,
         }
         releases = [
             release(f"v{current}", main_assets),
             release(f"v{current}-tv", tv_files(current, size=16_746_084)),
         ]
+        changed = sync.apply_releases(releases, self.root)
+        self.assertIn("website/index.html", changed)
+        self.assertIn("README.md", changed)
+        index = self.read("website/index.html")
+        self.assertIn(
+            f"releases/download/v{current}/np-desktop-{current}-1-x86_64.pkg.tar.zst",
+            index,
+        )
+        self.assertIn(
+            f"releases/download/v{current}/np-desktop-{current}-1-aarch64.pkg.tar.zst",
+            index,
+        )
+        self.assertIn("<dt>Size</dt><dd>190 MB</dd>", index)
+        self.assertIn("<dt>ARM64 size</dt><dd>190 MB</dd>", index)
         self.assertEqual(sync.apply_releases(releases, self.root), [])
 
     def test_future_release_updates_main_and_tv(self) -> None:
@@ -89,6 +111,16 @@ class SyncTest(unittest.TestCase):
         self.assertIn("NP Desktop 0.27.0", index)
         self.assertIn("releases/download/v0.27.0/NP-Desktop-0.27.0.msi", index)
         self.assertIn("releases/download/v0.27.0/NewPipe_v0.27.0.apk", index)
+        self.assertIn(
+            "releases/download/v0.27.0/np-desktop-0.27.0-1-x86_64.pkg.tar.zst",
+            index,
+        )
+        self.assertIn(
+            "releases/download/v0.27.0/np-desktop-0.27.0-1-aarch64.pkg.tar.zst",
+            index,
+        )
+        self.assertIn("releases/download/v0.27.0/checksums-linux-aarch64-sha256.txt", index)
+        self.assertIn("<dt>ARM64 size</dt><dd>35 MB</dd>", index)
         self.assertIn("releases/download/v0.27.0-tv/NewPipe-TV_v0.27.0.apk", index)
         self.assertIn("NewPipe TV v0.27.0 release", index)
         self.assertNotIn("0.26.0", index)
@@ -120,6 +152,18 @@ class SyncTest(unittest.TestCase):
         releases = [
             release("v0.27.0", main_files("0.27.0")),
             release("v0.28.0", partial),
+            release("v0.27.0-tv", tv_files("0.27.0")),
+        ]
+        sync.apply_releases(releases, self.root)
+        self.assertIn('version: "0.27.0"', self.read("website/main.js"))
+        self.assertIn("releases/download/v0.27.0/NP-Desktop-0.27.0.msi", self.read("website/index.html"))
+
+    def test_release_without_arm_package_is_incomplete(self) -> None:
+        incomplete = main_files("0.28.0")
+        incomplete.pop("np-desktop-0.28.0-1-aarch64.pkg.tar.zst")
+        releases = [
+            release("v0.27.0", main_files("0.27.0")),
+            release("v0.28.0", incomplete),
             release("v0.27.0-tv", tv_files("0.27.0")),
         ]
         sync.apply_releases(releases, self.root)

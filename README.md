@@ -36,7 +36,7 @@
 - **Likes and local library** — like/dislike counts on the watch page, plus local Watch later and Liked lists that never leave the device
 - **New-upload notifications** — an in-app notification centre checks subscribed channels while the app is running, with a configurable interval and manual check
 - **Glassmorphism UI** — modern desktop shell with side rail navigation, resizable window, and a unified context menu across feeds, search results, channel pages, history, playlists, and the player
-- **Windows and Android TV form factors** — proper windowing and keyboard shortcuts on desktop; D-pad/remote navigation on TV
+- **Windows, Android TV and phone form factors** — proper windowing and keyboard shortcuts on desktop; D-pad/remote navigation on TV; a touch layout with a bottom navigation bar and phone-sized tap targets on portrait phone displays (including ARM phones running Arch Linux ARM)
 - **Fullscreen player** — toggle with `F` or `F11`; mini-player to keep watching while browsing; media key support
 - **Watch history and session caching** — local history and fast startup with lazy VLC initialization
 - **Multi-service support** — YouTube, YouTube Music, SoundCloud, PeerTube, Bandcamp, media.ccc.de
@@ -112,18 +112,20 @@ A few of the problems this project solves that go beyond wrapping a media player
 
 ## Installation
 
-Download the latest installer from the [official website](https://tauseef666-ctrl.github.io/NP-Desktop/#download) or the [Releases](https://github.com/Tauseef666-ctrl/NP-Desktop/releases) page. The desktop packages bundle their own JRE and playback runtime, so VLC and Java are **not** separate prerequisites. SHA-256 checksums are published alongside each release, and the desktop builds update themselves in-app (install the newer Flatpak bundle to update a sandboxed install).
+Download the latest installer from the [official website](https://tauseef666-ctrl.github.io/NP-Desktop/#download) or the [Releases](https://github.com/Tauseef666-ctrl/NP-Desktop/releases) page. The desktop packages bundle their own JRE and playback runtime, so VLC and Java are **not** separate prerequisites. SHA-256 checksums are published alongside each release, and the desktop builds update themselves in-app (install the newer Flatpak bundle to update a sandboxed install). The Arch package links and sizes sync after both architecture builds finish.
 
 | Platform | Direct download | Size |
 | --- | --- | --- |
 | Windows 10/11 (x64) | [`NP-Desktop-0.26.0.msi`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/NP-Desktop-0.26.0.msi) | 222 MB |
 | Debian / Ubuntu (amd64) | [`np-desktop_0.26.0_amd64.deb`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/np-desktop_0.26.0_amd64.deb) | 191 MB |
 | Portable Linux (x64) | [`np-desktop-0.26.0-linux-x64.tar.gz`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/np-desktop-0.26.0-linux-x64.tar.gz) | 214 MB |
+| Arch Linux (x86_64) | [`np-desktop-0.26.0-1-x86_64.pkg.tar.zst`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/tag/v0.26.0) | — |
+| Arch Linux ARM (aarch64) | [`np-desktop-0.26.0-1-aarch64.pkg.tar.zst`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/tag/v0.26.0) | — |
 | Flatpak bundle (x64) | [`np-desktop-0.26.0-x86_64.flatpak`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/np-desktop-0.26.0-x86_64.flatpak) | 186 MB |
 | Android (phone / tablet) | [`NewPipe_v0.26.0.apk`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/NewPipe_v0.26.0.apk) | 17 MB |
 | Android TV | [`NewPipe-TV_v0.26.0.apk`](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0-tv/NewPipe-TV_v0.26.0.apk) | 17 MB |
 
-Checksums: [Windows](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/checksums-windows-sha256.txt) · [Linux](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/checksums-linux-sha256.txt) · [Android APK](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/checksums-apk-sha256.txt) · [Android TV APK](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0-tv/checksums-tv-apk-sha256.txt)
+Checksums: [Windows](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/checksums-windows-sha256.txt) · [Linux](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/checksums-linux-sha256.txt) · [Linux ARM64](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/tag/v0.26.0) · [Android APK](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0/checksums-apk-sha256.txt) · [Android TV APK](https://github.com/Tauseef666-ctrl/NP-Desktop/releases/download/v0.26.0-tv/checksums-tv-apk-sha256.txt)
 
 Step-by-step instructions, including how to handle the Windows SmartScreen warning for unsigned installers, are in [INSTALL.md](INSTALL.md).
 
@@ -178,8 +180,19 @@ Portable app image (any distribution):
 tar -czf np-desktop-linux-x64.tar.gz -C desktopApp/build/compose/binaries/main-release/app/NP-Desktop .
 ```
 
-The package is written to `desktopApp/build/compose/binaries/`. The portable archive is the
-asset the in-app updater replaces itself with on non-Debian distributions.
+Arch Linux package (x86_64, or aarch64 when built on an Arch Linux ARM machine):
+
+```bash
+packaging/linux/build-vlc-runtime.sh build/vlc-runtime
+./gradlew --no-configuration-cache :desktopApp:createReleaseDistributable -PvlcPrefix="$PWD/build/vlc-runtime"
+bash packaging/arch/build-arch-package.sh \
+  desktopApp/build/compose/binaries/main-release/app/NP-Desktop 0.26.0 build/arch
+```
+
+The Arch package is written to `build/arch/`. The portable archive is the asset the in-app
+updater replaces itself with on non-Debian distributions. The Arch build runs
+`makepkg`, namcap and a pacman install test in an Arch Linux container and needs Docker, ffmpeg
+and JDK 21; see [packaging/README.md](packaging/README.md).
 
 ### Android
 

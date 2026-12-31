@@ -45,9 +45,11 @@ import net.newpipe.app.preferences.PerformanceProfile
 import net.newpipe.app.preferences.startupPerformanceProfile
 import net.newpipe.app.ui.LocalPerformanceProfile
 import net.newpipe.app.ui.PlayerShortcutDispatcher
+import net.newpipe.app.ui.isPhoneLayout
 import net.newpipe.app.service.UpdateService
 import java.awt.Cursor
 import java.awt.Frame
+import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.Toolkit
 import java.awt.image.BufferedImage
@@ -130,7 +132,8 @@ fun main() {
         }.getOrNull()
     }
 
-    val windowState = rememberWindowState(width = 1440.dp, height = 900.dp)
+    val initialSize = remember { initialWindowSize() }
+    val windowState = rememberWindowState(width = initialSize.width, height = initialSize.height)
 
     // The player is created off the main thread; the loading screen stays visible until the
     // controller and its native libraries are ready, so that the home screen never freezes.
@@ -447,6 +450,26 @@ private fun persistPopupDialogState(state: DialogState) {
 }
 
 private const val LITE_WARMUP_DELAY_MS = 2_500L
+
+/**
+ * The initial window size: the regular 1440x900 desktop window, or nearly the whole screen on a
+ * phone-sized portrait display, where a desktop window would not fit and would open partly
+ * off-screen.
+ */
+private fun initialWindowSize(): DpSize {
+    if (!isPhoneLayout) return DpSize(1440.dp, 900.dp)
+    val screen = runCatching {
+        val configuration = GraphicsEnvironment.getLocalGraphicsEnvironment()
+            .defaultScreenDevice.defaultConfiguration
+        val scale = configuration.defaultTransform.scaleX.takeIf { it > 0f } ?: 1f
+        DpSize(
+            (configuration.bounds.width / scale).dp,
+            (configuration.bounds.height / scale).dp
+        )
+    }.getOrNull() ?: return DpSize(420.dp, 900.dp)
+    // Leave a little room for the window decorations and a status panel.
+    return DpSize(screen.width * 0.95f, screen.height * 0.95f)
+}
 
 /**
  * The single background writer of the popup geometry; a settings write is file I/O and must not

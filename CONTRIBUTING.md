@@ -128,8 +128,10 @@ distributable — the neighbor tasks are usually up-to-date.
 - **Popup vs mini player:** the popup window (piP) is the mini player. Pressing back or
   switching sections must never kill popup playback; the bottom bar mini player only shows
   when no popup is open. Preserve this contract in `ModernShell.kt`/`StreamScreen.kt`.
-- **TV split:** `isTvLayout`/`Breakpoints` decide desktop vs television layout. TV always shows
-  the rail and uses D-pad navigation; do not rely on hover for anything essential.
+- **Form factors:** `isTvLayout`, `isPhoneLayout` and `Breakpoints` decide the desktop, phone and
+  television layout. TV always shows the rail and uses D-pad navigation; a phone gets a bottom
+  navigation bar with 48dp touch targets and no hover-only affordances. Do not rely on hover for
+  anything essential.
 - **Design tokens:** use `Spacing`, `Radius`, `Glass`, `Motion` and `MaterialTheme.colorScheme`
   for every value. Never hardcode colors in screens — the theme must stay in sync in light and
   dark modes.
