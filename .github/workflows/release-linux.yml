@@ -35,6 +35,18 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
+      - name: Checkout release packaging tools
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-packaging-tools
+          sparse-checkout: |
+            LICENSE
+            desktopApp/src/main/resources/app-icon.png
+            packaging/arch
+            packaging/flatpak
+            packaging/linux
+
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v6
         with:
@@ -64,7 +76,7 @@ jobs:
 
       - name: Build the portable libVLC runtime
         shell: bash
-        run: packaging/linux/build-vlc-runtime.sh build/vlc-runtime
+        run: .release-packaging-tools/packaging/linux/build-vlc-runtime.sh build/vlc-runtime
 
       - name: Build Deb package and portable app image
         shell: bash
@@ -121,7 +133,7 @@ jobs:
           # Arch packaging (makepkg, namcap, pacman install test) runs in an Arch Linux
           # container; the host only needs docker, ffmpeg and the JDK that built the image.
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          bash packaging/arch/build-arch-package.sh \
+          bash .release-packaging-tools/packaging/arch/build-arch-package.sh \
             "${{ steps.locate.outputs.APP_DIR }}" \
             "${{ steps.portable.outputs.VERSION }}" \
             build/arch
@@ -144,7 +156,7 @@ jobs:
 
       - name: Smoke test the bundled runtime
         shell: bash
-        run: packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
+        run: .release-packaging-tools/packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
 
       - name: Smoke test in a clean Ubuntu container without VLC
         shell: bash
@@ -153,7 +165,7 @@ jobs:
             set -e
             apt-get update >/dev/null
             apt-get install -y --no-install-recommends openjdk-21-jdk-headless ffmpeg >/dev/null
-            packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
+            .release-packaging-tools/packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
           '
 
       - name: Import the Flatpak signing key
@@ -173,7 +185,7 @@ jobs:
           FLATPAK_GPG_KEY_ID: ${{ secrets.FLATPAK_GPG_KEY_ID }}
           FLATPAK_GPG_HOME: ${{ github.workspace }}/.gnupg
         run: |
-          packaging/flatpak/build-flatpak.sh \
+          .release-packaging-tools/packaging/flatpak/build-flatpak.sh \
             "${{ steps.locate.outputs.APP_DIR }}" \
             "${{ steps.portable.outputs.VERSION }}" \
             build/flatpak
@@ -291,6 +303,18 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
 
+      - name: Checkout release packaging tools
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-packaging-tools
+          sparse-checkout: |
+            LICENSE
+            desktopApp/src/main/resources/app-icon.png
+            packaging/arch
+            packaging/flatpak
+            packaging/linux
+
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v6
         with:
@@ -321,9 +345,9 @@ jobs:
 
       - name: Build the portable libVLC runtime
         shell: bash
-        # The workflow checks out the requested release tag, which may predate the
-        # native-architecture detection fix in the helper script.
-        run: VLC_LIB_DIR=/usr/lib/aarch64-linux-gnu packaging/linux/build-vlc-runtime.sh build/vlc-runtime
+        # Pass the native Ubuntu ARM64 library directory explicitly so the helper cannot select
+        # an x86_64 path from a mismatched Debian host triplet.
+        run: VLC_LIB_DIR=/usr/lib/aarch64-linux-gnu .release-packaging-tools/packaging/linux/build-vlc-runtime.sh build/vlc-runtime
 
       - name: Build the aarch64 app image with the bundled runtime
         shell: bash
@@ -351,7 +375,7 @@ jobs:
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           version="${tag#v}"
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          bash packaging/arch/build-arch-package.sh \
+          bash .release-packaging-tools/packaging/arch/build-arch-package.sh \
             "${{ steps.locate.outputs.APP_DIR }}" "$version" build/arch-arm64
           package=$(find build/arch-arm64 -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)
           if [ -z "$package" ]; then
@@ -365,7 +389,7 @@ jobs:
 
       - name: Smoke test the bundled runtime
         shell: bash
-        run: packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
+        run: .release-packaging-tools/packaging/linux/smoke-test-vlc.sh "${{ steps.locate.outputs.APP_DIR }}"
 
       - name: Generate SHA-256 checksums
         shell: bash
